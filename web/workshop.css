@@ -1,0 +1,70 @@
+.app button:focus-visible,.workshop button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+dialog:has(.workshop){width:min(900px,95vw);background:var(--panel)}
+dialog:has(.workshop) .dialog-header{padding:14px 22px}
+.workshop{font-size:13px;color:var(--text)}
+.workshop h3{font-size:24px;letter-spacing:-.7px;font-weight:560;line-height:1.25;margin:8px 0 20px}
+.ws-kicker,.ws-steps{font-size:10px;letter-spacing:1.3px;color:var(--accent);font-weight:640}
+.ws-start,.ws-columns,.ws-config,.ws-audit{display:grid;gap:26px;grid-template-columns:1.1fr 1fr}
+.ws-start{grid-template-columns:1.2fr 1fr}
+.ws-start>:only-child{grid-column:1/-1}
+.ws-modes,.ws-config aside,.ws-columns section,.ws-columns aside,.ws-audit aside{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ws-modes button{display:flex;align-items:center;gap:16px;white-space:normal;background:var(--raised);border:1px solid var(--border);border-radius:12px;text-align:left;padding:15px;font-size:14px;min-height:70px}
+.ws-modes button:hover{border-color:var(--accent)}
+.ws-modes button[aria-pressed=true]{background:var(--wine);border-color:var(--accent)}
+.ws-modes i{border-radius:50%;margin-left:auto;width:14px;height:14px;border:1px solid var(--edge);flex-shrink:0}
+.ws-modes [aria-pressed=true] i{background:var(--accent);border:4px solid var(--wine);outline:1px solid var(--accent)}
+.ws-modes .ui-icon{height:24px;width:24px;color:var(--accent)}
+.workshop small{display:block;color:var(--muted);margin-top:4px;font-weight:400;font-size:12px;line-height:1.4;white-space:normal}
+.ws-example{min-height:285px;overflow:hidden;position:relative;border-radius:14px;background:radial-gradient(#977fbd5c 1px,transparent 1px) 0 0/13px 13px,linear-gradient(145deg,#f0eaff,#b6a5dc)}
+.ws-example img{height:135%;position:absolute;top:4%;left:50%;transform:translateX(-50%);max-width:none}
+.ws-rain{background:radial-gradient(ellipse at 63% 28%,#ecd5a4,transparent 58%),linear-gradient(145deg,#548885,#173544)}
+.ws-rain img{width:100%;height:100%;object-fit:contain;object-position:center top}
+.ws-caption{position:absolute;inset:auto 0 0;background:linear-gradient(transparent,#1e152af2);padding:62px 18px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;color:#fff}
+.ws-rain .ws-caption{background:linear-gradient(transparent,#0b2128e6 55%,#0b2128)}
+.ws-caption b{font-size:18px}.ws-caption small{color:#eee}
+.ws-caption button{background:var(--paper);color:var(--ink);border:0}
+.ws-row,.ws-tools,.work-foot,#ws-next,.ws-steps,.perform-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#ws-next,.ws-tools,.ws-row,.work-foot:not(:empty){margin-top:16px}
+.ws-tools,.work-foot:has(button){border-top:1px solid var(--line);padding-top:16px}
+.ws-tools b{margin-right:auto;max-width:240px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.work-foot span{flex:1;font-size:12px;line-height:1.4}
+.ws-steps{justify-content:space-between;padding:14px 16px;letter-spacing:.3px;font-size:12px;background:var(--raised);border-radius:10px;margin:0 0 20px}
+.workshop label{display:flex;align-items:center;gap:6px}
+.ws-columns textarea,.workshop input:not([type="checkbox"]),.workshop select{width:100%;padding:9px 10px}
+.ws-columns textarea{resize:vertical;min-height:90px;line-height:1.6}
+#dialog-content .workshop p{color:var(--muted);line-height:1.55;margin:4px 0 9px}
+.ws-columns aside,.ws-config aside,.ws-audit aside{padding:18px;border-radius:12px;background:var(--raised);align-self:start}
+#ws-image{max-width:100%;max-height:55vh;justify-self:center;touch-action:none;cursor:crosshair;background:repeating-conic-gradient(var(--line) 0 25%,var(--border) 0 50%) 0/18px 18px}
+.ws-config,.ws-audit{grid-template-columns:minmax(0,1fr) 230px;gap:18px}
+.ws-config .ws-row{margin:0 0 10px}
+#ws-search{flex:1}
+.ws-list{max-height:49vh;overflow:auto}
+.ws-list label:not([hidden]){display:grid;grid-template-columns:38px 1fr 42%;gap:8px;padding:6px;border-bottom:1px solid var(--line)}
+.ws-list label[hidden]{display:none}
+.ws-list img{width:38px;height:38px;object-fit:contain;background:var(--line);border-radius:6px}
+.ws-list span{overflow-wrap:anywhere;font-size:12px}
+.ws-list select{min-width:0}
+.ws-config aside label:has(input[type=range]),.ws-audit label{flex-wrap:wrap}
+#ws-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;align-content:start;width:min(100%,55vh);justify-self:center}
+#ws-grid button{padding:0;overflow:hidden;border:2px solid var(--border);border-radius:7px;background:var(--line);aspect-ratio:1}
+#ws-grid canvas{display:block;width:100%;height:100%}
+#ws-grid button.fault{border-color:#ff6060}
+#ws-grid button:hover{border-color:var(--accent)}
+#ws-result{font-weight:600;line-height:1.6}
+.perform-tools{gap:4px;margin-bottom:8px}
+.perform-tools button{font-size:11px;padding:5px 7px}
+#live-framing{width:auto;min-width:0;font:inherit;font-size:12px;padding:4px 6px}
+.perform-tools button[aria-pressed=true]{color:#f6cee1;border-color:#e290aa}
+body.player .live-pane{position:fixed;inset:0;z-index:20;display:grid;grid-template-columns:1fr min(32vw,360px);grid-template-rows:auto 1fr}
+body.player .live-heading{grid-column:span 2;padding:14px}
+body.player .live-controls{max-height:none;min-width:0;padding:14px}
+body.player #live-stage{height:100%;min-height:0}
+body.player .live-pane #live-canvas{width:100%;height:100%}
+@media(max-width:740px){.ws-start,.ws-columns,.ws-config,.ws-audit{grid-template-columns:1fr}.ws-example{min-height:210px}.ws-list{max-height:35vh}body.player .live-pane{display:flex}body.player .live-controls{max-height:40%}}
+@media(prefers-reduced-motion:reduce){.workshop *{transition:none!important}}
+.ws-swap label:not([hidden]){grid-template-columns:24px 68px 68px 1fr}.ws-swap img{width:64px;height:64px}body:not(.player) #ws-clips{display:none}#ws-clips{max-width:100%;font-size:12px}.ws-tools b{max-width:150px}.ws-tools button{font-size:12px;padding:7px 9px}
+.ws-help summary{cursor:pointer;color:var(--accent)}
+.ws-help img{display:block;margin:10px auto 0;background:#3c414d;border-radius:8px}
+.ws-portrait{float:right;max-width:36%;height:auto;margin:0 0 15px 20px;background:radial-gradient(ellipse at 50% 40%,#4a4b70,#282638);border-radius:12px}
+.workshop:has(.ws-portrait) .work-foot{clear:both}
+.ws-columns [hidden]{display:none!important}

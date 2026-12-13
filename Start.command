@@ -1,10 +1,8 @@
 #!/bin/zsh
 set -eu
-studio_root="${0:A:h}"
-if [[ -x "$studio_root/.venv/bin/python" ]]; then
-  studio_python="$studio_root/.venv/bin/python"
-else
-  studio_python="$studio_root/../.venv/bin/python"
+cd "${0:A:h}"
+if [[ ! -x .venv/bin/python ]]; then
+  print -u2 'Создайте окружение Python в корне проекта. Инструкция в docs/INSTALL.md.'
+  exit 1
 fi
-cd "$studio_root"
-exec "$studio_python" launch.py
+exec .venv/bin/python launch.py

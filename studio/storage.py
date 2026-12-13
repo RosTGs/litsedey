@@ -5,12 +5,28 @@ import json
 import os
 import threading
 import zipfile
+from contextlib import ExitStack
 from pathlib import Path
 from PIL import Image
 from psd_tools import PSDImage
 from psd_tools.api.layers import PixelLayer
-from .rig import render_scene, bake_physics
-from .model import FORMAT, new_project, mesh_layer, uid, validate, render_layer, expression, motion, layer_opacity
+from .rig import rasterizer, bake_physics
+from .scene import scene_assets
+from .model import MAX_LAYERS, MAX_NORMAL_POSES, FEATURE_VERSION, FORMAT, new_project, mesh_layer, uid, validate, render_layer, expression, motion, layer_opacity
+
+def material_assets(layer):
+    yield layer, 'asset'
+    if 'normal_asset' in layer:
+        yield layer, 'normal_asset'
+    for pose in layer.get('normal_poses', []):
+        yield pose, 'asset'
+
+
+def project_assets(project):
+    for layer in project['layers']:
+        yield from material_assets(layer)
+    yield from scene_assets(project)
+
 
 Image.MAX_IMAGE_PIXELS = 4096 * 4096
 
@@ -31,6 +47,7 @@ class Store:
     def __init__(self, root):
         self.root = Path(root).resolve()
         self.lock = threading.RLock()
+        self._project_headers = {}
         for name in ('projects', 'assets', 'exports', 'jobs', 'backups'):
             (self.root / name).mkdir(parents=True, exist_ok=True)
         # An interrupted remote job must not be silently resubmitted (possible double billing).
@@ -50,12 +67,19 @@ class Store:
 
     def load(self, project_id):
         p = json.loads(self.path('projects', project_id + '.json').read_text())
+        validate(p)
         p.setdefault('_revision', 0)
         return p
 
     def save(self, project):
         validate(project)
+        for scene, field in scene_assets(project):
+            if not self.path('assets', scene[field]).is_file():
+                raise ValueError('Не найдено изображение фона или карта нормалей сцены')
         for layer in project['layers']:
+            for entry, field in material_assets(layer):
+                if (entry is not layer or field == 'normal_asset') and not self.path('assets', entry[field]).is_file():
+                    raise ValueError('Не найдена карта нормалей слоя ' + layer['name'])
             if not self.path('assets', layer['asset']).is_file():
                 raise ValueError('Не найдено изображение слоя ' + layer['name'])
         with self.lock:
@@ -66,7 +90,13 @@ class Store:
                 raise RevisionConflict('Проект изменён в другом окне. Сохраните свои изменения отдельной копией.')
             saved = copy.deepcopy(project)
             saved['format'] = FORMAT
+            saved['feature_version'] = FEATURE_VERSION
             saved['_revision'] = revision + 1
+            if previous and previous.get('feature_version',0)<FEATURE_VERSION:
+                target=max(5,previous.get('feature_version',0)+1)
+                backup=self.root/'backups'/(project['id']+f'-before-features-{target}.json')
+                if not backup.exists():
+                    atomic_json(backup,previous)
             if previous and previous.get('format') == 'l2d-ai-studio/1':
                 backup = self.root / 'backups' / (project['id'] + '-before-v2.json')
                 if not backup.exists():
@@ -74,14 +104,30 @@ class Store:
             atomic_json(path, saved)
             project['_revision'] = saved['_revision']
             project['format'] = FORMAT
+            project['feature_version'] = FEATURE_VERSION
         return project
 
     def list(self):
-        result = []
-        for path in sorted((self.root / 'projects').glob('*.json'), key=lambda p: p.stat().st_mtime, reverse=True):
-            p = json.loads(path.read_text())
-            result.append(dict(id=p['id'], name=p['name'], width=p['width'], height=p['height'], layers=len(p['layers'])))
-        return result
+        # Large rigs make repeated full JSON decoding slower than the native
+        # window's connection probe. Cache only headers, keyed by file identity.
+        with self.lock:
+            current = {}
+            for path in (self.root / 'projects').glob('*.json'):
+                stat = path.stat()
+                key = (stat.st_mtime_ns, stat.st_ino, stat.st_size, stat.st_ctime_ns)
+                old = self._project_headers.get(path)
+                if old and old[0] == key:
+                    current[path] = old
+                    continue
+                p = json.loads(path.read_text())
+                meta = dict(id=p['id'], name=p['name'], width=p['width'], height=p['height'], layers=len(p['layers']))
+                assembly = p.get('assembly')
+                if isinstance(assembly, dict) and isinstance(assembly.get('request_id'), str):
+                    meta['request_id'] = assembly['request_id']
+                current[path] = (key, meta)
+                del p
+            self._project_headers = current
+            return [meta.copy() for key, meta in sorted(current.values(), key=lambda item: item[0][0], reverse=True)]
 
     def image(self, raw):
         im = Image.open(io.BytesIO(raw))
@@ -96,8 +142,8 @@ class Store:
         return name
 
     def add_image(self, p, image, name, position=None):
-        if len(p['layers']) >= 100:
-            raise ValueError('В проекте уже 100 слоёв')
+        if len(p['layers']) >= MAX_LAYERS:
+            raise ValueError(f'В проекте уже {MAX_LAYERS} слоёв')
         box = image.getbbox()
         if not box:
             raise ValueError('Изображение полностью прозрачное')
@@ -115,7 +161,7 @@ class Store:
         p['layers'].append(mesh_layer(name[:120] or 'Слой', self.put_image(cropped), (x, y, w, h)))
         return p
 
-    def import_psd(self, raw, name):
+    def import_psd(self, raw, name, persist=True):
         psd = PSDImage.open(io.BytesIO(raw))
         if psd.width > 4096 or psd.height > 4096 or psd.depth != 8 or psd.color_mode.name != 'RGB':
             raise ValueError('Нужен RGB PSD, 8 бит/канал, до 4096 × 4096')
@@ -131,26 +177,48 @@ class Store:
             if layer.has_mask() or layer.blend_mode.name != 'NORMAL':
                 warnings.append('Маски и нестандартное смешивание: ' + layer.name + '. Подготовьте упрощённый PSD для точного совпадения.')
             self.add_image(p, im.convert('RGBA'), layer.name, (layer.left, layer.top))
-            p['layers'][-1].update(visible=layer.is_visible(), opacity=layer.opacity / 255)
-        self.save(p)
+            group, names = layer.parent, []
+            while group is not None and group is not psd:
+                names.append(group.name)
+                group = group.parent
+            p['layers'][-1].update(visible=layer.is_visible(), opacity=layer.opacity / 255,
+                                    group_path=' / '.join(reversed(names))[:512])
+            item=p['layers'][-1]
+            item['source_layer']=(item['group_path']+'/'+layer.name)[:768]
+        if persist:
+            self.save(p)
         return dict(project=p, warnings=list(dict.fromkeys(warnings)))
 
-    def import_bundle(self, raw):
-        with zipfile.ZipFile(io.BytesIO(raw)) as z:
-            if sum(i.file_size for i in z.infolist()) > 256*1024*1024 or len(z.infolist()) > 102:
+    def import_bundle(self, raw, *, as_copy=False):
+        with zipfile.ZipFile(io.BytesIO(raw)) as z, ExitStack() as rollback:
+            # Project, optional attribution and two scene textures plus the layer materials.
+            if sum(i.file_size for i in z.infolist()) > 256*1024*1024 or len(z.infolist()) > 4 + MAX_LAYERS * (2 + MAX_NORMAL_POSES):
                 raise ValueError('Слишком большой архив проекта')
             p = json.loads(z.read('project.json'))
             validate(p)
             mapping = {}
-            for layer in p['layers']:
-                asset = layer['asset']
+            for entry, field in project_assets(p):
+                asset = entry[field]
                 if Path(asset).name != asset:
                     raise ValueError('Некорректное имя ресурса')
                 if asset not in mapping:
                     mapping[asset] = self.put_image(self.image(z.read('assets/' + asset)))
-                layer['asset'] = mapping[asset]
+                    # A damaged demo must not accumulate orphaned textures on every launch.
+                    rollback.callback(self.path('assets', mapping[asset]).unlink, missing_ok=True)
+                entry[field] = mapping[asset]
             p['id'] = uid()
-            self.save(p)
+            # Choosing a unique title and saving must be atomic across windows.
+            with self.lock:
+                if as_copy:
+                    names = {item['name'] for item in self.list()}
+                    for number in range(1, len(names) + 2):
+                        suffix = ' · копия' + (f' {number}' if number > 1 else '')
+                        title = p['name'][:120 - len(suffix)] + suffix
+                        if title not in names:
+                            p['name'] = title
+                            break
+                self.save(p)
+            rollback.pop_all()
             return p
 
     def export(self, p, kind):
@@ -164,7 +232,9 @@ class Store:
             path = self.path('exports', stem + '.l2dstudio.zip')
             with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
                 z.writestr('project.json', json.dumps(p, ensure_ascii=False))
-                for asset in set(layer['asset'] for layer in p['layers']):
+                if p.get('attribution'):
+                    z.writestr('credits/NOTICE.md', p['attribution'])
+                for asset in {entry[field] for entry, field in project_assets(p)}:
                     z.write(self.path('assets', asset), 'assets/' + asset)
         elif kind in ('png', 'psd'):
             if not p['layers']:
@@ -180,11 +250,16 @@ class Store:
             for layer in p['layers']:
                 with Image.open(self.path('assets', layer['asset'])) as im:
                     images[layer['asset']] = im.convert('RGBA')
-            canvas, raster_for = render_scene(p, images, params)
-            alternate_rasters = {}
+            raster_for = rasterizer(p, images, params)
+            # Avoid gigabytes of transparent padding in large multi-layer PSDs.
+            compact = p['width'] * p['height'] * len(p['layers']) > 128 * 1024**2
             names = set()
             for layer in p['layers']:
+                if psd is None and (not layer['visible'] or layer.get('mask_only')):
+                    continue
                 raster = raster_for(layer['id'])
+                if layer['visible'] and not layer.get('mask_only'):
+                    canvas.alpha_composite(raster)
                 if psd is not None:
                     # Keep closed eyes, open mouths and other hidden alternatives
                     # editable in PSD instead of exporting fully transparent pixels.
@@ -196,16 +271,18 @@ class Store:
                             if keys:
                                 best = max(keys, key=lambda k: (k['opacity'], k['value']))
                                 q['value'] = best['value']
-                        signature = tuple(q['value'] for q in alternate)
-                        if signature not in alternate_rasters:
-                            _, alternate_rasters[signature] = render_scene(p, images, alternate)
-                        raster = alternate_rasters[signature](layer['id'])
+                        raster = raster_for(layer['id'], alternate)
                     name, index = layer['name'], 2
                     while name in names:
                         name = layer['name'] + ' ' + str(index)
                         index += 1
                     names.add(name)
-                    pl = PixelLayer.frompil(raster, psd, name=name)
+                    left = top = 0
+                    if compact:
+                        bounds = raster.getbbox() or (0, 0, 1, 1)
+                        left, top = bounds[:2]
+                        raster = raster.crop(bounds)
+                    pl = PixelLayer.frompil(raster, psd, name=name, left=left, top=top)
                     # frompil writes the legacy Pascal name directly; the setter also
                     # stores the Unicode tag and a macroman-safe fallback (Cyrillic).
                     pl.name = name
@@ -214,12 +291,21 @@ class Store:
             if psd is not None:
                 # psd-tools 1.11 writes an RGB merged image with per-layer RGBA.
                 psd._record.header.channels = 3
-                psd.save(path)
+                if compact:
+                    # We already have the merged preview, with the exact layer
+                    # opacities, masks and ordering used by this exporter.
+                    rgb = Image.new('RGB', canvas.size, 'white')
+                    rgb.paste(canvas, mask=canvas.getchannel('A'))
+                    psd._record.image_data.set_data([ch.tobytes() for ch in rgb.split()], psd._record.header)
+                    with path.open('wb') as output:
+                        psd._record.write(output)
+                else:
+                    psd.save(path)
                 reopened = PSDImage.open(path)
                 if reopened.topil() is None or len(reopened) != len(p['layers']):
                     raise RuntimeError('Не удалось проверить PSD после записи')
             else:
                 canvas.save(path)
         else:
-            raise ValueError('Формат не поддерживается. Выберите ZIP-проект, PNG, PSD или JSON-анимацию/выражение.')
+            raise ValueError('Формат не поддерживается. CMO3/MOC3 экспортируются через Cubism.')
         return dict(file=path.name, url='/exports/' + path.name)

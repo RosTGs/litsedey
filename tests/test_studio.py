@@ -75,6 +75,19 @@ class StoreTests(unittest.TestCase):
         self.store.save(self.p)
     def tearDown(self):self.temp.cleanup()
 
+    def test_project_list_reuses_only_unchanged_headers(self):
+        self.store.list()[0]['name']='changed by caller'
+        with patch.object(Path, 'read_text', side_effect=AssertionError('unexpected decode')):
+            self.assertEqual(self.store.list()[0]['name'],'Test')
+        self.p['name']='Next'
+        self.store.save(self.p)
+        self.assertEqual(self.store.list()[0]['name'],'Next')
+        path=self.store.path('projects',self.p['id']+'.json')
+        atomic_json(path,dict(self.p,name='Swap'))
+        self.assertEqual(self.store.list()[0]['name'],'Swap')
+        path.unlink()
+        self.assertEqual(self.store.list(),[])
+
     def test_bundle_roundtrip_preserves_mesh_keys_and_pixels(self):
         self.p['layers'][0]['keys']['ParamAngleX']=[dict(value=30,delta=[[3,4]]*25)]
         result=self.store.export(self.p,'bundle')
@@ -122,6 +135,19 @@ class HTTPTests(unittest.TestCase):
         h={'Content-Type':'application/json','X-Studio-Token':self.app.token};h.update(headers or {})
         request=urllib.request.Request(self.base+path,data=json.dumps(data).encode() if data is not None else None,headers=h)
         return urllib.request.urlopen(request)
+
+    def test_editor_serves_all_local_scripts_and_styles(self):
+        import re
+        page=self.call('/').read().decode()
+        assets=re.findall(r'(?:src|href)="(/[^"]+\.(?:css|js))"',page)
+        self.assertIn('/bones-ui.js',assets)
+        self.assertIn('/bones.css',assets)
+        self.assertLess(assets.index('/dynamics.js'),assets.index('/rig.js'))
+        self.assertLess(assets.index('/armature.js'),assets.index('/bones-ui.js'))
+        for url in assets:
+            with self.subTest(url=url),self.call(url) as result:
+                self.assertEqual(result.status,200)
+                self.assertTrue(result.read())
 
     def test_cross_origin_and_bad_token_block_mutations(self):
         for headers in ({'X-Studio-Token':'bad'},{'Origin':'https://evil.example'},{'Host':'evil.example'}):

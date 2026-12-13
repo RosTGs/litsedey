@@ -17,9 +17,9 @@ const EditorOps = (() => {
     const o=R.transform(d,[0,0],p.parameters),x=R.transform(d,[1,0],p.parameters),y=R.transform(d,[0,1],p.parameters);
     const m=[x[0]-o[0],x[1]-o[1],y[0]-o[0],y[1]-o[1],...o];
     if(d.type==='warp'){
-      const [x,y,w,h]=d.bounds,n=d.divisions;
-      for(let r=0;r<=n;r++)for(let c=0;c<=n;c++){
-        const v=[x+w*c/n,y+h*r/n],a=R.transform(d,v,p.parameters),b=apply(m,v);
+      const [x,y,w,h]=d.bounds,nx=d.divisions_x??d.divisions,ny=d.divisions_y??d.divisions;
+      for(let r=0;r<=ny;r++)for(let c=0;c<=nx;c++){
+        const v=[x+w*c/nx,y+h*r/ny],a=R.transform(d,v,p.parameters),b=apply(m,v);
         if(Math.hypot(a[0]-b[0],a[1]-b[1])>1e-4)throw Error('Сейчас родитель изогнут. Верните параметры в нейтраль перед перепривязкой: это сохранит форму и ключи.');
       }
     }
@@ -45,7 +45,8 @@ const EditorOps = (() => {
   }
   function splitTriangle(n,index,weights=[1/3,1/3,1/3]) {
     if(n.type)throw Error('Выберите рисуемый слой');
-    if(n.vertices.length>=1000||n.triangles.length+2>2000)throw Error('Достигнут предел сетки');
+    if(n.strand)throw Error('Сетка цепи должна сохранять одинаковое число вершин во всех сечениях. Можно перемещать существующие вершины.');
+    if(n.vertices.length>=4096||n.triangles.length+2>8192)throw Error('Достигнут предел сетки');
     const tri=n.triangles[index];if(!tri||weights.some(w=>!Number.isFinite(w)||w<=1e-5)||Math.abs(weights.reduce((a,b)=>a+b)-1)>1e-5)throw Error('Выберите точку внутри треугольника');
     const sample=vs=>[0,1].map(j=>tri.reduce((v,i,k)=>v+vs[i][j]*weights[k],0));
     const i=n.vertices.length;
@@ -54,7 +55,7 @@ const EditorOps = (() => {
   }
   function subdivide(n) {
     if(n.type)throw Error('Выберите рисуемый слой');
-    const count=n.triangles.length;if(n.vertices.length+count>1000||count*3>2000)throw Error('Недостаточно места для деления всех треугольников');
+    const count=n.triangles.length;if(n.vertices.length+count>4096||count*3>8192)throw Error('Недостаточно места для деления всех треугольников');
     // Reverse iteration keeps the original triangle indices valid.
     for(let i=count-1;i>=0;i--)splitTriangle(n,i);
   }
@@ -70,6 +71,7 @@ const EditorOps = (() => {
     throw Error('Нажмите внутри треугольника, немного дальше от ребра.');
   }
   function removeVertex(n,index) {
+    if(n.strand)throw Error('Нельзя удалить отдельную вершину из сечения цепи.');
     // Safely reverse an interior three-triangle split without inventing a boundary.
     const touching=n.triangles.filter(t=>t.includes(index));
     const ring=[...new Set(touching.flat().filter(i=>i!==index))];
@@ -81,22 +83,23 @@ const EditorOps = (() => {
     for(const vs of [n.vertices,n.uv,...Object.values(n.keys).flat().map(k=>k.delta),...(n.combinations||[]).flatMap(c=>c.keys.map(k=>k.delta))])vs.splice(index,1);
     n.triangles=n.triangles.map(t=>t.map(i=>i>index?i-1:i));
   }
-  function diagnostics(p) {
+  function diagnostics(p,world=R.evaluator(p)) {
     const issues=[];
-    for(const n of p.layers){const vs=R.world(n,p),area=(points,t)=>{const [a,b,c]=t.map(i=>points[i]);return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);};
+    for(const n of p.layers){const vs=world(n),area=(points,t)=>{const [a,b,c]=t.map(i=>points[i]);return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);};
       const bad=n.triangles.filter(t=>Math.abs(area(vs,t))<1e-5||area(vs,t)*area(n.vertices,t)<0).length;
       if(bad)issues.push({id:n.id,name:n.name,count:bad});
     }return issues;
   }
   function refineWarp(n) {
-    if(n.type!=='warp'||n.divisions*2>8)throw Error('Решётку можно уплотнить до 8 × 8 ячеек');
-    const old=n.divisions,size=old*2;
-    const sample=vs=>{const out=[];for(let r=0;r<=size;r++)for(let c=0;c<=size;c++){
-      const x=c/2,y=r/2,col=Math.min(old-1,Math.floor(x)),row=Math.min(old-1,Math.floor(y)),u=x-col,v=y-row,ids=[row*(old+1)+col,row*(old+1)+col+1,(row+1)*(old+1)+col,(row+1)*(old+1)+col+1],w=[(1-u)*(1-v),u*(1-v),(1-u)*v,u*v];
+    const ox=n.divisions_x??n.divisions,oy=n.divisions_y??n.divisions;
+    if(n.type!=='warp'||ox*2>8||oy*2>8)throw Error('Решётку можно уплотнить до 8 × 8 ячеек');
+    const nx=ox*2,ny=oy*2;
+    const sample=vs=>{const out=[];for(let r=0;r<=ny;r++)for(let c=0;c<=nx;c++){
+      const x=c/2,y=r/2,col=Math.min(ox-1,Math.floor(x)),row=Math.min(oy-1,Math.floor(y)),u=x-col,v=y-row,ids=[row*(ox+1)+col,row*(ox+1)+col+1,(row+1)*(ox+1)+col,(row+1)*(ox+1)+col+1],w=[(1-u)*(1-v),u*(1-v),(1-u)*v,u*v];
       out.push([0,1].map(j=>ids.reduce((sum,i,k)=>sum+vs[i][j]*w[k],0)));}return out;};
     n.vertices=sample(n.vertices);if(n.rest)n.rest=sample(n.rest);
     for(const k of [...Object.values(n.keys).flat(),...(n.combinations||[]).flatMap(c=>c.keys)])k.delta=sample(k.delta);
-    n.divisions=size;
+    n.divisions=nx;n.divisions_x=nx;n.divisions_y=ny;
   }
   return {multiply,invert,apply,reparent,removeDeformer,splitTriangle,subdivide,insertAt,removeVertex,diagnostics,refineWarp};
 })();

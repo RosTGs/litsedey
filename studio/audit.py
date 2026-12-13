@@ -25,7 +25,7 @@ def audit(path):
             details.update(width=psd.width, height=psd.height,
                            depth=psd.depth, color_mode=psd.color_mode.name)
             if psd.depth != 8 or psd.color_mode.name != 'RGB':
-                errors.append('PSD import requires RGB, 8 bits/channel')
+                errors.append('Cubism import requires RGB, 8 bits/channel')
             names, layers = set(), []
             for layer in psd.descendants():
                 if layer.is_group():
@@ -53,10 +53,10 @@ def audit(path):
                 merged = psd.topil()
                 details['merged_preview_mode'] = merged.mode if merged else None
                 if merged is None:
-                    warnings.append('Merged preview unavailable; test import in the target editor')
+                    warnings.append('Merged preview unavailable; test import in Cubism')
             except Exception as exc:
                 errors.append('Merged preview cannot be decoded: ' + str(exc))
-            warnings.append('Color profile, visual alignment and target editor import require manual verification')
+            warnings.append('Color profile, visual alignment and Cubism import require manual verification')
         except ImportError:
             errors.append('PSD audit requires Pillow and psd-tools in this Python environment')
         except Exception as exc:
@@ -131,7 +131,7 @@ def audit(path):
         except (ValueError, OSError) as exc:
             errors.append('Model settings read failed: ' + str(exc))
     else:
-        errors.append('Supported audit inputs: .psd or .model3.json')
+        errors.append('Supported inputs: .psd or .model3.json; native .cmo3 needs Cubism inspection')
     report['ok'] = not errors
     return report
 

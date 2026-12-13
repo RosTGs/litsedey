@@ -21,6 +21,26 @@ class EditorTests(unittest.TestCase):
         pre = "const R=require('./web/rig.js'),E=require('./web/editor-ops.js'),p=JSON.parse(process.argv[1]);"
         return json.loads(subprocess.check_output(['node','-e',pre+source,json.dumps(data or self.p)]))
 
+    def test_early_animation_frame_preserves_cursor_and_physics(self):
+        result = self.js("""
+          const vm=require('vm'),src=require('fs').readFileSync('./web/app.js','utf8');
+          const project={duration:3,loop:true,tracks:{},parameters:[
+            {id:'turn',min:-1,max:1,default:0},{id:'hair',min:-1,max:1,default:0}
+          ],physics:[{input:'turn',output:'hair',strength:1,frequency:2,damping:.7}]};
+          const sim=new R.PhysicsPreview(project);
+          const physics=t=>sim.apply({hair:0,turn:0},t).hair;
+          function playAt(time){
+            const ticks=[],ctx={S:{project,time},gestureReturn:null,performance:{now:()=>105},
+              requestAnimationFrame:cb=>{ctx.frame=cb},renderTimeline(){},trackTimes:()=>[0,1],
+              stopPoseSweep(){},showTime(){ticks.push([ctx.S.time,physics(ctx.S.time)])}};
+            vm.createContext(ctx);
+            vm.runInContext(src.slice(src.indexOf('function play(){'),src.indexOf('function modal('))+';play();',ctx);
+            ctx.frame(98);ctx.frame(355);return ticks;
+          }
+          console.log(JSON.stringify([playAt(0),playAt(2),playAt(3),physics(-.007)]));
+        """)
+        self.assertEqual(result, [[[0,0],[.25,0]],[[2,0],[2.25,0]],[[0,0],[.25,0]],0])
+
     def test_polar_rotation_preserves_scale_and_matches_export(self):
         d = dict(id='r',name='R',type='rotation',rotation_mode='polar',vertices=[[0,0],[10,0]],rest=[[0,0],[10,0]],keys={'ParamAngleX':[dict(value=30,delta=[[0,0],[-10,10]])]})
         self.p['deformers']=[d];self.l['parent']='r'

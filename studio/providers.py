@@ -94,7 +94,7 @@ def generate(config, spec, reference, update):
             checkpoint = spec.get('checkpoint')
             if not checkpoint:
                 raise ProviderError('Укажите имя установленного checkpoint ComfyUI')
-            workflow = comfy.txt2img(spec['prompt'], checkpoint, width=768, height=1024, seed=int(spec.get('seed', 0)))
+            workflow = comfy.txt2img(spec['prompt'], checkpoint, width=1024 if spec.get('layout') in ('bust-3x3','full-3x3') else 768, height=1024, seed=int(spec.get('seed', 0)))
         if not isinstance(workflow, dict) or not workflow or not all(isinstance(v, dict) and 'class_type' in v for v in workflow.values()):
             raise ProviderError('Нужен workflow в формате Export (API) из ComfyUI')
         # The custom graph owns prompts, reference inputs and seeds. No implicit rewriting.

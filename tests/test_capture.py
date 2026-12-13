@@ -11,6 +11,15 @@ class CaptureTests(unittest.TestCase):
  def test_clamp_smoothing_calibration_and_no_mutation(self):
   value=self.run_js("const p=[{id:'ParamAngleZ',min:-12,max:12,value:0},{id:'ParamMouthOpenY',min:0,max:1,value:0},{id:'Custom',min:0,max:1,value:0}];const before=JSON.stringify(p);const raw={ParamAngleZ:60,ParamMouthOpenY:.4};const mapped=C.map(raw,p,{neutral:{ParamAngleZ:5,ParamMouthOpenY:.1},previous:{ParamAngleZ:0},smoothing:.5});console.log(JSON.stringify({mapped,unchanged:JSON.stringify(p)===before}));")
   self.assertEqual(value['mapped']['ParamAngleZ'],6);self.assertAlmostEqual(value['mapped']['ParamMouthOpenY'],.6);self.assertNotIn('Custom',value['mapped']);self.assertTrue(value['unchanged'])
+ def test_extended_face_channels_follow_measured_blendshapes(self):
+  data=self.run_js("""const weights={cheekPuff:.6,mouthSmileLeft:.7,mouthSmileRight:.5,mouthFrownLeft:.2,mouthFrownRight:0,mouthPucker:.4,cheekSquintLeft:.3,cheekSquintRight:.1,browDownRight:.25,browInnerUp:.1};
+   const values=C.signals({faceLandmarks:[[{x:0,y:0}]],faceBlendshapes:[{categories:Object.entries(weights).map(([categoryName,score])=>({categoryName,score}))}]});
+   console.log(JSON.stringify(C.map(values,['ParamCheekPuff','ParamMouthForm','ParamMouthPucker','ParamEyeLSmile','ParamBrowRAngle'].map(id=>({id,min:-1,max:1})),{neutral:{ParamCheekPuff:.1},smoothing:0})));""")
+  self.assertAlmostEqual(data['ParamCheekPuff'],.5)
+  self.assertAlmostEqual(data['ParamMouthForm'],.5)
+  self.assertAlmostEqual(data['ParamMouthPucker'],.4)
+  self.assertAlmostEqual(data['ParamEyeLSmile'],.3)
+  self.assertAlmostEqual(data['ParamBrowRAngle'],-.15)
  def test_invalid_measurement_is_finite(self):
   value=self.run_js("console.log(JSON.stringify(C.map({ParamAngleZ:NaN},[{id:'ParamAngleZ',min:-12,max:12}],{smoothing:0}))); ")
   self.assertEqual(value['ParamAngleZ'],0)

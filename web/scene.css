@@ -1,0 +1,45 @@
+/* Сцену и свет настраивают одинаково в Эфире и плеере. */
+#lighting-controls{width:100%;min-width:0;}
+#lighting-controls .scene-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding-block:6px 12px}
+#lighting-controls button{font-size:12px;padding:6px 8px;line-height:1.35;min-height:32px}
+#lighting-controls button[aria-pressed=true]{color:var(--gold-text,#ffd699);background:var(--wine);border-color:#d88f65}
+#lighting-controls [data-scene-pane]{padding-bottom:10px;font-size:13px}
+#lighting-controls .check{display:flex;align-items:center;gap:7px;line-height:1.4;margin:8px 0}
+#lighting-controls .check input{margin:0}
+#lighting-controls :is(input,select,button){min-width:0;max-width:100%}
+#lighting-controls select{width:100%}
+#lighting-controls :is(.field,.light-color,.light-range){margin:10px 0}
+#lighting-controls .field{display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+#lighting-controls .light-range{grid-template-columns:minmax(68px,auto) minmax(37px,1fr) 40px;line-height:1.1}
+#lighting-controls .light-range output{color:var(--accent)}
+#lighting-controls .light-color input{height:31px;width:62px;padding:3px}
+#lighting-controls :is(.scene-lamp-control,.scene-lamps,.scene-thumb,#scene-sources){display:flex;align-items:center;gap:6px}
+#lighting-controls :is(.scene-lamp-control,.scene-thumb){justify-content:space-between}
+#lighting-controls .scene-lamp-control{margin-block:8px}
+#lighting-controls .scene-lamp-control .check{margin:0}
+#lighting-controls .scene-thumb img{width:42%;max-height:76px;border-radius:4px;object-fit:contain}
+#lighting-controls .scene-lamps{gap:4px;flex-wrap:wrap}
+#scene-sources{flex:auto}
+#scene-sources button{display:inline-flex;align-items:center;justify-content:center;flex:1;gap:4px;padding:4px!important}
+#scene-sources button::before{content:"";width:10px;height:10px;background:var(--swatch);border:1px solid #fff4;border-radius:50%}
+#lighting-controls .muted{opacity:.55}
+#lighting-controls .muted.active{opacity:.85}
+#scene-directions{
+  position:relative;height:112px;cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:linear-gradient(90deg,transparent 49.5%,#ab7b6a44 50%,transparent 50.5%),linear-gradient(0deg,transparent 49%,#ab7b6a44 50%,transparent 51%),
+    radial-gradient(ellipse at 50% 50%,#865c4a4a 1%,#3b1a2caa 49%,#2b1020bb 50%,#140b13 95%);
+  border:1px solid var(--border);border-radius:8px;margin:6px 0;
+}
+#scene-directions span{position:absolute;left:8px;top:5px;color:var(--muted);font-size:11px}
+#scene-directions span+span{bottom:5px;top:auto}
+#scene-directions i{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:19px;height:19px;border-radius:50%;
+  background:var(--swatch);font:600 11px/1 Inter,system-ui,sans-serif;color:white;text-shadow:0 1px 3px #000,0 -1px 4px #000;cursor:grab;
+  border:1px solid #fff6;box-shadow:0 0 17px var(--swatch)}
+#scene-directions i.active{z-index:1;outline:2px solid #fff4de;outline-offset:1px}
+#lighting-controls .wide{margin:5px 0;width:100%}
+#lighting-controls .hint{font-size:12px;line-height:1.45;color:var(--muted)}
+#lighting-controls .surface-controls{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+#lighting-controls .surface-controls summary{font-size:13px;line-height:1.45}
+#lighting-controls #normal-source{font-size:12px;color:var(--accent)}
+#lighting-controls .scene-tabs button{padding-inline:3px}
+
