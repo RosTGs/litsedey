@@ -175,7 +175,7 @@ class App:
                 print('Не удалось открыть «Посох дождя»:', type(exc).__name__, file=sys.stderr)
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = 'Litsedey/0.7.0'
+    server_version = 'Litsedey/0.8.0'
     def log_message(self, fmt, *args):
         pass
 
@@ -200,7 +200,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','no-store')
         self.send_header('X-Content-Type-Options','nosniff')
-        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; media-src 'self' blob:; connect-src 'self' ws://127.0.0.1:4455 ws://127.0.0.1:8080; frame-ancestors 'none'; base-uri 'none'")
         if attachment:
             self.send_header('Content-Disposition','attachment; filename="'+attachment+'"')
         self.end_headers()
@@ -251,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
             files = {'/':'index.html','/app.js':'app.js','/renderer.js':'renderer.js','/rig.js':'rig.js','/rig-ui.js':'rig-ui.js','/style.css':'style.css','/fonts/InterVariable.woff2':'fonts/InterVariable.woff2'}
             for name in ('favicon.png', 'icon-256.png'):
                 files['/brand/'+name] = 'brand/'+name
-            for name in ('workspace.js','hierarchy.js','workspace.css','scene.css','triggers.js','triggers.css','dynamics.js', 'armature.js', 'bones-ui.js', 'bones.css', 'capture.js', 'capture-map.js', 'emotions.js', 'stage-light.js', 'head-turn.js', 'expression-control.js', 'live-preview.js', 'capture-worker.js', 'assembly.js', 'editor-ops.js', 'editor-ui.js','workshop.js','avatar.js','workshop.css','portrait.js','performance.js','obs.js','obs.html','stream-rig.js','atlas.js','vega-atlas.png','vega-body.png'):
+            for name in ('workspace.js','hierarchy.js','workspace.css','scene.css','triggers.js','triggers.css','dynamics.js', 'armature.js', 'bones-ui.js', 'bones.css', 'capture.js', 'capture-map.js', 'emotions.js', 'stage-light.js', 'head-turn.js', 'expression-control.js', 'live-preview.js', 'capture-worker.js', 'assembly.js', 'editor-ops.js', 'editor-ui.js','workshop.js','avatar.js','workshop.css','portrait.js','performance.js','stream-host.js','stream-output.js','obs.js','obs.html','stream-rig.js','atlas.js','vega-atlas.png','vega-body.png'):
                 files['/'+name] = name
             vendor_names = ('vision_bundle.cjs', 'face_landmarker.task', 'wasm/vision_wasm_internal.js', 'wasm/vision_wasm_internal.wasm', 'wasm/vision_wasm_nosimd_internal.js', 'wasm/vision_wasm_nosimd_internal.wasm', 'wasm/vision_wasm_module_internal.js', 'wasm/vision_wasm_module_internal.wasm')
             for name in vendor_names:

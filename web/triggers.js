@@ -249,7 +249,9 @@ const Reactions = (() => {
     const cap=typeof Capture==='undefined'?{}:Capture;
     const camera=cameraInputs(S.captureValues,cap.raw,cap.settings,cap.neutral);
     if(ui&&$('#dialog').open)ui.live(camera,base,now);
-    const result=machine.tick(p,base,camera,now);
+    const automatic=typeof StreamHost==='undefined'||StreamHost.allowRules();
+    const effective=automatic?p:{...p,triggers:machine.manual?[machine.manual.rule]:[]};
+    const result=machine.tick(effective,base,camera,now);
     syncControls();return result;
   }
 

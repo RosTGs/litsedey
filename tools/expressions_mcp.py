@@ -2,12 +2,17 @@
 """Local stdio MCP server for the live Litsedey editor and live stage."""
 import argparse
 import json
+import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Literal, Optional
 
 from mcp.server.fastmcp import FastMCP
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from studio.hand_audit import audit_hand
 
 server = FastMCP('Лицедей')
 ports = [18321]
@@ -76,15 +81,22 @@ def inspect_editor(editor_id: str, project_id: str) -> dict:
     return call(editor_id, project_id, 'inspect')
 
 
-@server.tool()
-def analyze_rig(editor_id: str, project_id: str) -> dict:
-    """Inventory the saved meshes, masks and tracks in the selected live editor."""
+def _saved_project(editor_id, project_id):
     # Verify the window/project pair through the existing live bridge first.
     call(editor_id, project_id, 'inspect')
     if not project_id.isalnum():
         raise ValueError('Некорректный ID проекта')
     port = int(editor_id.split('/', 1)[0])
     p = request(port, 'projects/' + project_id)
+    if p.get('id') != project_id:
+        raise ValueError('Проект не совпадает с выбранным окном.')
+    return p
+
+
+@server.tool()
+def analyze_rig(editor_id: str, project_id: str) -> dict:
+    """Inventory the saved meshes, masks and tracks in the selected live editor."""
+    p = _saved_project(editor_id, project_id)
     return dict(project_id=p['id'], revision=p.get('_revision', 0), format=p['format'],
                 folders=p.get('folders', []),
                 layers=[dict(id=l['id'], name=l['name'], parent=l.get('parent'),
@@ -97,6 +109,24 @@ def analyze_rig(editor_id: str, project_id: str) -> dict:
                 deformer_nodes=[dict(id=d['id'], name=d['name'], parent=d.get('parent'),
                                      type=d['type']) for d in p.get('deformers', [])],
                 tracks=sorted(p.get('tracks', {})))
+
+
+@server.tool(annotations=dict(readOnlyHint=True, destructiveHint=False,
+                              idempotentHint=True, openWorldHint=False))
+def analyze_hand(editor_id: str, project_id: str, clip: str = '',
+                 parameter_id: str = 'ParamGripL', open_layer: str = 'openL',
+                 closed_layer: str = 'closedL', wrist_id: str = 'wristL',
+                 elbow_id: str = 'elbowL', watch_axis: str = 'watchAxis',
+                 watch_layers: Optional[list[str]] = None,
+                 watch_pair: Optional[list[str]] = None) -> dict:
+    """Read the saved hand rig without changing the open editor. Check two exclusive poses,
+    stepped changes on the named clip (empty = saved timeline) and forearm attachment.
+    Defaults match Rainkeeper clip '13 · Ладонь и кулак'. Use analyze_rig for other IDs.
+    watch_layers lists fixed parts. watch_pair lists the open/closed watch sides, or [] for
+    a static band. Set watch_axis='' for a bare wrist. This does not inspect rendered pixels.
+    """
+    return audit_hand(_saved_project(editor_id, project_id), clip, parameter_id, open_layer,
+                      closed_layer, wrist_id, elbow_id, watch_axis, watch_layers, watch_pair)
 
 
 @server.tool()
@@ -209,7 +239,14 @@ def editor_capabilities(editor_id: str, project_id: str) -> dict:
     """Start here after list_editors. Discover supported workspaces, clips, transient
     controls, scene, triggers, export kinds, editor revision and busy state. No writes.
     """
-    return dict(_studio(editor_id, project_id, 'capabilities'), guide='litsedey://guide/mcp-ru')
+    info = dict(_studio(editor_id, project_id, 'capabilities'), guide='litsedey://guide/mcp-ru')
+    # The speech synthesizer belongs to the MCP process, not the WebView.
+    if info.get('stream'):
+        local_voice = Path('/usr/bin/say').is_file()
+        info['limits']['external_tts_required'] = not local_voice
+        info['stream']['system_tts'] = local_voice
+        info['stream']['accepts_audio_base64'] = True
+    return info
 
 
 @server.tool()
@@ -286,6 +323,58 @@ def edit_reaction(editor_id: str, project_id: str, revision: int, rule_id: str, 
     """
     return _studio(editor_id, project_id, 'trigger', revision=revision, rule_id=rule_id,
                    patch=patch, mode=mode, commit=commit)
+
+
+@server.tool()
+def stream_event(editor_id: str, project_id: str, kind: Literal['chat', 'donation'],
+                 name: str = '') -> dict:
+    """Offer the host a chat or donation reaction. Human presenters accept or
+    dismiss it locally. AI presenters use the configured action with cooldown.
+    The optional display name is inert text. Never send message bodies here.
+    """
+    if len(name) > 40:
+        raise ValueError('Имя до 40 символов.')
+    return _studio(editor_id, project_id, 'stream_event', kind=kind, name=name)
+
+
+@server.tool()
+def speak_on_air(editor_id: str, project_id: str, text: str,
+                 voice: str = 'Milena', audio_base64: Optional[str] = None) -> dict:
+    """Play one audible line on the AI presenter's stage and drive its mouth.
+    Requires explicit audio opt-in in the selected window. Pass a short WAV or
+    MP3 in audio_base64 for an external TTS voice, or omit it to synthesize
+    locally using a macOS system voice. The text may trigger the user's cues.
+    Never reads files from a caller-supplied path. Limit 60 seconds / 4 MB.
+    """
+    import base64
+    import re
+    import subprocess
+    import tempfile
+
+    if not text.strip() or len(text) > 500:
+        raise ValueError('Введите от 1 до 500 символов.')
+    live = editor_capabilities(editor_id, project_id).get('stream') or {}
+    if live.get('host') != 'ai' or not live.get('visible') or live.get('away') or not live.get('audio_enabled'):
+        raise ValueError('В окне эфира выберите «Нейросеть» и разрешите приём звука от ИИ.')
+    if live.get('speaking'):
+        raise ValueError('Дождитесь окончания предыдущей реплики.')
+    if audio_base64 is None:
+        if not re.fullmatch(r'[\w .()-]{1,60}', voice) or not Path('/usr/bin/say').is_file():
+            raise ValueError('Укажите системный голос macOS или передайте готовый звук.')
+        with tempfile.TemporaryDirectory(prefix='litsedey-line-') as tmp:
+            out = Path(tmp) / 'line.wav'
+            result = subprocess.run(['/usr/bin/say', '-v', voice, '--file-format=WAVE',
+                                     '--data-format=LEI16@24000', '-o', str(out)],
+                                    input=text.encode('utf-8'), timeout=20, capture_output=True)
+            if result.returncode or not out.is_file():
+                raise ValueError('Проверьте доступность выбранного системного голоса.')
+            audio_base64 = base64.b64encode(out.read_bytes()).decode('ascii')
+    if len(audio_base64) > 5592408 or not audio_base64:
+        raise ValueError('Передайте звук размером до 4 МБ.')
+    if len(base64.b64decode(audio_base64, validate=True)) > 4194304:
+        raise ValueError('Передайте звук размером до 4 МБ.')
+    return _studio(editor_id, project_id, 'speak', text=text, audio=audio_base64)
+
 
 
 @server.tool()

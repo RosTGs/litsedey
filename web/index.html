@@ -163,9 +163,149 @@ SOFTWARE.
     <div class="studio-stages">
     <div class="canvas-shell" id="canvas-shell"><canvas id="canvas" tabindex="0" aria-label="Холст модели. Выберите слой и перемещайте его или вершины сетки. Стрелки смещают выбранный слой на один пиксель."></canvas><div class="canvas-meta"><button id="back-overview" type="button" hidden>← Весь портрет</button><span id="edit-badge">Базовая форма</span></div><div id="empty-canvas" hidden><svg aria-hidden="true" class="ui-icon" viewBox="0 0 24 24"><use href="#ui-ImagePlus"></use></svg><h1>Дайте персонажу форму</h1><p>Импортируйте рисунок со слоями<br>или создайте первый образ в мастерской ИИ.</p><button id="empty-import" class="primary">Импортировать рисунок</button></div></div>
       <section class="live-pane" aria-label="Живой предпросмотр">
-        <header class="live-heading"><h2>Предпросмотр</h2><select id="live-framing" aria-label="Крупность предпросмотра" title="Крупность только в окне предпросмотра и плеере"><option value="full">В рост</option><option value="bust">По пояс</option><option value="face">Лицо</option></select><button id="live-camera" type="button" aria-pressed="false">Включить камеру</button></header>
+        <header class="live-heading"><h2>Предпросмотр</h2><button id="host-pause" type="button" aria-pressed="false" aria-keyshortcuts="Alt+Shift+P" title="Отошёл · ⌥ ⇧ P" hidden>Отошёл</button><select id="live-framing" aria-label="Крупность предпросмотра" title="Крупность только в окне предпросмотра и плеере"><option value="full">В рост</option><option value="bust">По пояс</option><option value="face">Лицо</option></select><button id="live-camera" type="button" aria-pressed="false">Включить камеру</button></header>
         <div id="live-stage"><button type="button" id="expand-preview" title="Развернуть предпросмотр" aria-label="Развернуть предпросмотр"><svg aria-hidden="true" class="ui-icon" viewBox="0 0 24 24"><use href="#ui-Maximize2"></use></svg></button><canvas id="live-canvas" aria-label="Итоговая поза персонажа"></canvas></div>
-        <div class="live-controls"><div class="perform-tools"><button id="ws-screen">Плеер</button><button id="ws-mic" aria-pressed="false">Микрофон</button><button id="ws-record" aria-pressed="false">Записать позы</button><button id="ws-obs">Вывод в OBS</button><select id="ws-clips" hidden aria-label="Движение в плеере"></select><button id="ws-toggle-play" hidden>Анимация ▶ / Ⅱ</button></div><div class="stage-actions"><details id="lighting-controls"><summary>Свет для стрима</summary>
+        <div class="live-controls"><div class="perform-tools">
+<section class="host-desk" id="host-desk" aria-labelledby="host-heading">
+  <h3 id="host-heading">Кто ведёт эфир</h3>
+  <div class="host-tabs" role="radiogroup" aria-labelledby="host-heading">
+    <label><input type="radio" name="presenter" value="human" id="host-human" checked><span>Человек</span></label>
+    <label><input type="radio" name="presenter" value="ai" id="host-ai"><span>Нейросеть</span></label>
+  </div>
+  <p id="host-tip" role="status">Камера и голос под вашим управлением. Реакции запускаете вы.</p>
+</section>
+<button id="ws-screen">Плеер</button><button id="ws-record" aria-pressed="false">Записать позы</button><button id="ws-obs">Вывод в OBS</button>
+<section class="voice-desk" id="voice-desk" aria-labelledby="voice-title">
+  <header><h3 id="voice-title">Голос и губы</h3><span id="voice-status">Выкл.</span></header>
+  <button type="button" class="wide" id="ws-mic" aria-pressed="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg>
+    <span>Включить микрофон</span>
+  </button>
+  <p class="voice-note" id="voice-note" role="status" hidden></p>
+  <div class="voice-connected">
+    <div class="voice-level"><span>Вход</span><div class="voice-bar" id="voice-input"><i></i><b title="Порог шума"></b></div><span id="voice-db">—</span></div>
+    <div class="voice-level"><span>Рот</span><div class="voice-bar" id="voice-output"><i></i></div><span id="voice-value">0%</span></div>
+    <p class="voice-help" id="voice-viseme" title="Оценка звука и интонации по локальному сигналу">Пауза</p>
+    <label class="voice-range"><span>Чувствительность</span><output id="voice-gain-label" for="voice-gain"></output>
+      <input id="voice-gain" data-voice="gain" type="range" min="40" max="200" step="5"></label>
+    <button id="voice-tune" class="wide" type="button">Настроить по голосу</button>
+    <div id="voice-tuning" hidden><span id="voice-instruction" role="status"></span><progress max="5" value="0" aria-label="Ход настройки голоса"></progress></div>
+  </div>
+  <div class="voice-off">
+    <span>Рот двигается от голоса даже без камеры.</span>
+    <button type="button" id="voice-test">Проба губ</button>
+  </div>
+  <details id="voice-options">
+    <summary>Настройки голоса</summary>
+    <label>Микрофон<select id="voice-device"><option value="">Системный микрофон</option></select></label>
+    <label>Открытие рта<select id="voice-mode">
+      <option value="blend">Голос + камера</option><option value="voice">Только голос</option>
+    </select></label>
+    <p class="voice-help" id="voice-mode-info"></p>
+    <label class="voice-range"><span>Порог шума</span><output for="voice-threshold"></output>
+      <input id="voice-threshold" data-voice="threshold" type="range" min="-72" max="-18" step="1"></label>
+    <label class="voice-range"><span>Закрытие рта</span><output for="voice-release"></output>
+      <input id="voice-release" data-voice="release" type="range" min="35" max="200" step="1"></label>
+    <label class="voice-range"><span>Задержка для OBS</span><output for="voice-delay"></output>
+      <input id="voice-delay" data-voice="delay" type="range" min="0" max="400" step="10"></label>
+    <label class="check" id="voice-shapes-option"><input id="voice-shapes" type="checkbox"> Форма губ по тембру</label>
+    <p class="voice-help" id="voice-shapes-info"></p>
+<label class="check"><input id="voice-visemes" type="checkbox"> Артикуляция по звуку</label>
+<p class="voice-help">Шесть положений губ для А, О, У, И, М и Ф. Подбираются по спектру, возможны ошибки.</p>
+<label class="check"><input id="voice-shield" type="checkbox"> Фильтр клавиш и фоновой музыки</label>
+<p class="voice-help">Отсекает щелчки и устойчивый фон. Может пропускать вокал и задерживать начало слова до 60 мс. Влияет только на реакцию персонажа.</p>
+    <button type="button" class="wide" id="voice-defaults">Сбросить настройки</button>
+    <p class="voice-help">Звук обрабатывается локально. Микрофон в «Лицедее» управляет губами. Для звука в эфире добавьте микрофон в OBS.</p>
+  </details>
+</section>
+<section class="host-desk" id="stream-tools" aria-label="Управление эфиром">
+  <div id="ai-slot"></div>
+  <div id="ai-panel" hidden>
+    <h3>Голос нейросети</h3>
+    <p>Подключите внешнего ведущего через MCP или проверьте готовую озвучку.</p>
+    <label class="ai-file"><input type="file" id="ai-file" accept="audio/*"><span id="ai-file-name">Выбрать аудиофайл</span></label>
+    <div class="host-row"><button id="ai-play" type="button" disabled>Слушать</button><button type="button" id="ai-stop" disabled>Стоп</button></div>
+    <label class="check"><input id="ai-sound" type="checkbox"> Принимать звук от ИИ</label>
+    <p id="ai-status" role="status">Камера и микрофон выключены.</p>
+    <details><summary>Подключение MCP</summary>
+      <p>Подключите MCP-сервер «Лицедей» во внешнем клиенте. Этому окну доступны сообщения, мимика, клипы и озвучка. Для синхронизации через OBS добавьте звук приложения.</p>
+      <button type="button" id="ai-instructions" class="wide">Скопировать задание для ИИ</button>
+    </details>
+  </div>
+  <div id="host-inbox" hidden>
+    <strong id="host-message" role="status"></strong>
+    <div class="host-row"><button type="button" id="host-take">Реакция</button><button type="button" id="host-pass">Пропустить</button></div>
+  </div>
+  <details id="host-behaviour">
+    <summary>Движения и реакции</summary>
+    <label class="check"><input type="checkbox" id="host-idle"> Дыхание, взгляд и моргание</label>
+    <label class="check"><input type="checkbox" id="host-tone"> Эмоции по голосу</label>
+    <p>Смех, шёпот и повышение голоса определяются приблизительно.</p>
+    <label class="check"><input type="checkbox" id="host-rules"> Триггеры модели в эфире</label>
+    <p id="host-auto-info"></p>
+    <div class="host-row"><button type="button" id="host-smile">Улыбка</button><button type="button" id="host-nod">Кивок</button></div>
+  </details>
+  <details id="host-words">
+    <summary>Голосовые команды</summary>
+    <p id="word-help"></p>
+    <div id="word-list"></div>
+    <label>Слово или фраза<input type="text" id="word-text" maxlength="48" placeholder="Например, привет" autocomplete="off"></label>
+    <label>Действие<select id="word-action"></select></label>
+    <button id="word-learn" type="button" class="wide">Запомнить голос</button>
+    <p role="status" id="word-state"></p>
+  </details>
+  <details id="host-events">
+    <summary>Чат и донаты</summary>
+    <p id="events-help"></p>
+    <label>Сообщение в чате<select id="host-chat"></select></label>
+    <label>Донат<select id="host-donation"></select></label>
+    <div class="host-row"><button type="button" id="test-chat">Проба чата</button><button type="button" id="test-donation">Донат</button></div>
+    <p id="events-state" role="status"></p>
+    <div id="bot-link">
+  <p>Включите сервер WebSocket в Streamer.bot на этом компьютере или настройте локальное перенаправление на порт 8080.</p>
+  <details id="bot-link-login">
+    <summary>Пароль Streamer.bot</summary>
+    <label>Если включена защита<input type="password" id="bot-link-pass" autocomplete="off" spellcheck="false" placeholder="Пароль WebSocket"></label>
+  </details>
+  <button type="button" class="wide" id="bot-link-toggle">Подключить Streamer.bot</button>
+  <p id="bot-link-state" role="status" hidden></p>
+</div>
+
+  </details>
+  <details id="rehearsal">
+  <summary>Репетиция <span id="rehearsal-state">10 с</span></summary>
+  <p id="rehearsal-info" role="status"></p>
+  <button type="button" class="wide" id="rehearsal-record" aria-pressed="false">Записать без звука</button>
+  <progress id="rehearsal-time" max="10" value="0" aria-label="Запись репетиции" hidden></progress>
+  <div id="rehearsal-result" hidden>
+    <video id="rehearsal-video" aria-label="Просмотр репетиции" playsinline controls preload="metadata"></video>
+    <div class="rehearsal-actions">
+      <button type="button" id="rehearsal-replay">Сначала</button>
+      <a id="rehearsal-save" download>Сохранить</a>
+      <button type="button" id="rehearsal-delete" aria-label="Удалить репетицию" title="Удалить репетицию">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M10 10v7m4-7v7M5 6l1 14h12l1-14M9 6V3h6v3"/></svg>
+      </button>
+    </div>
+  </div>
+</details>
+
+  <details id="away-obs">
+  <summary>Сцена паузы в OBS</summary>
+  <div id="away-obs-login">
+    <p>В OBS откройте «Инструменты → Настройки сервера WebSocket» и включите сервер на порту 4455. Подключение только на этом компьютере.</p>
+    <label>Пароль WebSocket<input type="password" id="away-obs-password" placeholder="Из настроек OBS" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <div id="away-obs-scenes" hidden>
+    <label>Сцена для режима «Отошёл»<select id="away-obs-scene"></select></label>
+    <p>При возвращении включится прежняя сцена, если вы не сменили её вручную. Звук в OBS останется без изменений.</p>
+    <button class="wide" type="button" id="away-obs-refresh">Обновить список</button>
+  </div>
+  <button class="wide" type="button" id="away-obs-connect">Подключить OBS</button>
+  <p id="away-obs-notice" role="status" hidden></p>
+</details>
+
+</section>
+<select id="ws-clips" hidden aria-label="Движение в плеере"></select><button id="ws-toggle-play" hidden>Анимация ▶ / Ⅱ</button></div><div class="stage-actions"><details id="lighting-controls"><summary>Свет для стрима</summary>
           <label class="check"><input type="checkbox" id="light-enabled"> Включить свет</label>
           <label class="field">Схема света<select id="light-preset"><option value="" disabled>Своя настройка</option><option value="soft">Мягкий студийный</option><option value="neon">Холодный боковой</option><option value="cel">Чёткая тень</option></select></label>
           <label class="light-range"><span>Направление</span><input data-light="azimuth" type="range" min="-180" max="180" step="1"><output></output></label>
@@ -198,5 +338,5 @@ SOFTWARE.
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <dialog id="dialog"><div class="dialog-header"><h2 id="dialog-title"></h2><button id="close-dialog" class="square" aria-label="Закрыть">×</button></div><div id="dialog-content"></div></dialog>
 <input id="file-input" type="file" accept=".png,.jpg,.jpeg,.webp,.psd,.zip,.motion3.json,.exp3.json" multiple hidden>
-<script src="/dynamics.js"></script><script src="/rig.js"></script><script src="/editor-ops.js"></script><script src="/head-turn.js"></script><script src="/stage-light.js"></script><script src="/renderer.js"></script><script src="/armature.js"></script><script src="/bones-ui.js"></script><script src="/rig-ui.js"></script><script src="/editor-ui.js"></script><script src="/capture-map.js"></script><script src="/capture.js"></script><script src="/emotions.js"></script><script src="/triggers.js"></script><script src="/live-preview.js"></script><script src="/expression-control.js"></script><script src="/assembly.js"></script><script src="/avatar.js"></script><script src="/portrait.js"></script><script src="/stream-rig.js"></script><script src="/atlas.js"></script><script src="/performance.js"></script><script src="/workshop.js"></script><script src="/hierarchy.js"></script><script src="/workspace.js"></script><script src="/app.js"></script>
+<script src="/dynamics.js"></script><script src="/rig.js"></script><script src="/editor-ops.js"></script><script src="/head-turn.js"></script><script src="/stage-light.js"></script><script src="/renderer.js"></script><script src="/armature.js"></script><script src="/bones-ui.js"></script><script src="/rig-ui.js"></script><script src="/editor-ui.js"></script><script src="/capture-map.js"></script><script src="/capture.js"></script><script src="/emotions.js"></script><script src="/triggers.js"></script><script src="/live-preview.js"></script><script src="/expression-control.js"></script><script src="/assembly.js"></script><script src="/avatar.js"></script><script src="/portrait.js"></script><script src="/stream-rig.js"></script><script src="/atlas.js"></script><script src="/performance.js"></script><script src="/stream-output.js"></script><script src="/stream-host.js"></script><script src="/workshop.js"></script><script src="/hierarchy.js"></script><script src="/workspace.js"></script><script src="/app.js"></script>
 </body></html>

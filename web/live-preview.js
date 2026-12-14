@@ -76,22 +76,33 @@ const LivePreview = (() => {
 
   function current(now=performance.now()) {
     const p = S.project;
+    const host=typeof StreamHost==='undefined'?null:StreamHost;
+    if(host?.away()){
+      const idle=mix(p,null,null,[]);
+      host.animate(idle,now);
+      return {...idle,moving:true};
+    }
     const expressions = [...active.keys()].map(id => p.expressions.find(e => e.id === id)).filter(Boolean);
     const control=typeof ExpressionControl!=='undefined'?ExpressionControl:null;
     const rules=typeof Reactions!=='undefined'?Reactions:null;
     const live=!!(control?.live?.(now)||rules?.active()||S.captureValues||PerformanceRig.micActive()||S.gesturePose||expressions.length||PerformanceRig.settling(now));
     const animation=S.gestureMix??(S.playing||S.previewAtCursor?animatedValues(p,S.time,!live):null);
     const base=mix(p,animation,S.captureValues,[]);
-    PerformanceRig.voice(base);
+    const opening=host?.ai()?host.aiVoice(base,now):PerformanceRig.voice(base,now);
     control?.mix?.(base,now);
+    const voiceOwnsMouth=opening&&base.sources.get('ParamMouthOpenY')!=='MCP';
+    host?.animate(base,now);
     const reaction=rules?.update(base,now)??{expressions:[]};
     transitions??=new EmotionTransition();
     const result=transitions.evaluate(base,[...reaction.expressions,...expressions],now);
     if(reaction.moving)result.moving=true;
     if(S.gesturePose)result.pose={...result.pose,parameters:result.pose.parameters.map(q=>
       Object.hasOwn(S.gesturePose,q.id)?{...q,value:S.gesturePose[q.id]}:q)};
+    // A held expression can change smile or cheeks without freezing speech.
+    // An explicit MCP pose or a timed speech track retains its own mouth.
+    if(voiceOwnsMouth)VoiceMotion.finish(result,opening.value,opening.weight,opening.label);
     control?.finishSpeech?.(result,now);
-    if(live||reaction.live)PerformanceRig.step(result,now);
+    if(live||reaction.live||host?.wantsFrames())PerformanceRig.step(result,now);
     return result;
   }
 
@@ -126,13 +137,15 @@ const LivePreview = (() => {
   function paint() {
     pendingFrame = 0;
     if (!S.project || !renderer) return;
-    const {pose, sources, moving} = current();
-    PerformanceRig.sample(pose);
-    if(moving||PerformanceRig.busy())request();
+    const now=performance.now();
+    const {pose:performancePose,sources,moving}=current(now);
+    PerformanceRig.sample(performancePose);
+    const pose=VoiceInput.preview(performancePose,sources,now);
+    if(moving||PerformanceRig.busy()||StreamHost.wantsFrames())request();
     const canvas = $('#live-canvas'), area = canvas.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
     const width = Math.round(area.width * dpr), height = Math.round(area.height * dpr);
-    if ((!width || !height) && !StageLight.hasOutput() && !PerformanceRig.streaming()) return;
+    if ((!width || !height) && !StageLight.hasOutput() && !PerformanceRig.streaming() && !Rehearsal.active()) return;
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
     const g = canvas.getContext('2d');
     const stageOnly=document.body.classList.contains('stage-only');
@@ -147,11 +160,12 @@ const LivePreview = (() => {
     const deform=Rig.evaluator(pose), lighting=StageLight.frame(pose,S.images);
     const scene=Reactions.decorate(renderer.render(pose,S.images,deform,lighting),pose,deform);
     StageLight.preview(g,scene,pose,S.images,{dx,dy,scale,stageOnly,mode});
-    if(StageLight.hasOutput()||PerformanceRig.streaming()){
+    if(StageLight.hasOutput()||PerformanceRig.streaming()||Rehearsal.active()){
       const clean=lighting?.diagnostic ? Reactions.decorate(renderer.render(pose,S.images,deform,lighting.light.enabled?{...lighting,diagnostic:false}:null),pose,deform) : scene;
       const program=StageLight.compose(clean,pose,S.images);
       if(StageLight.hasOutput())StageLight.present(program);
       PerformanceRig.present(program);
+      if(Rehearsal.active())Rehearsal.frame(program);
     }
     if ($('#live-sources').open) {
       pose.parameters.forEach((q, i) => {
@@ -180,7 +194,16 @@ const LivePreview = (() => {
     request();
   }
 
+  function clearRemote(){
+    for(const [id,owners] of active){owners.delete('mcp');if(!owners.size)active.delete(id)}
+    transitions=null;updateButtons();
+  }
+  function handoff(){
+    active.clear();ExpressionControl.resetLive();Reactions.release();transitions=null;
+    PerformanceRig.clearPhysics();updateButtons();
+  }
   function setOwner(id, owner, enabled) {
+    if(enabled&&typeof StreamHost!=='undefined'&&StreamHost.away())return;
     const now=performance.now();
     current(now);
     const expression=S.project.expressions.find(e=>e.id===id);
@@ -242,6 +265,7 @@ const LivePreview = (() => {
   }
 
   function renderPanel() {
+    VoiceInput.syncModel();StreamHost.sync();
     const p = S.project;
     p.expressions ??= defaults(p);
     for (const id of active.keys()) if (!p.expressions.some(e => e.id === id)) active.delete(id);
@@ -407,7 +431,7 @@ const LivePreview = (() => {
     $('#new-expression').onclick=()=>editExpression();
     $('#emotion-palette').onclick=()=>editExpression(null,true);
     $('#release-emotions').onclick=()=>{
-      const now=performance.now();current(now);active.clear();Reactions.release();current(now);updateButtons();
+      const now=performance.now();current(now);active.clear();StreamHost.clear();Reactions.release();current(now);updateButtons();
     };
     $('#live-sources').ontoggle = request;
     $('#live-camera').onclick = () => Capture.active || Capture.starting ? stopCapture() : startCapture();
@@ -417,6 +441,6 @@ const LivePreview = (() => {
     document.addEventListener('visibilitychange', () => {if (document.hidden) releaseHolds();});
     new ResizeObserver(request).observe($('#live-stage'));
   }
-  return {previewBox, init, reset, renderPanel, request, paintNow, mix, current, defaults, animatedValues, allowedKey,
+  return {previewBox, init, reset, handoff, clearRemote, renderPanel, request, paintNow, mix, current, defaults, animatedValues, allowedKey,
     activeIds:() => [...active.keys()], mcpIds, setRemote:(id,on) => setOwner(id,'mcp',on)};
 })();

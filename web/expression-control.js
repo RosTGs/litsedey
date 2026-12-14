@@ -94,7 +94,7 @@ const ExpressionControl = (() => {
     base.pose.parameters=base.pose.parameters.map(q=>{
       let value;
       // Recorded gestures leave the presenter's face and microphone in control.
-      if(clip?.tracks.has(q.id)&&!['Камера','Микрофон'].includes(base.sources.get(q.id)))
+      if(clip?.tracks.has(q.id)&&!['Камера','Микрофон','Озвучка ИИ'].includes(base.sources.get(q.id)))
         value=sample(clip.tracks.get(q.id),t);
       if(pose&&Object.hasOwn(pose.values,q.id))value=pose.values[q.id];
       if(voice!==undefined&&q.id==='ParamMouthOpenY')value=q.min+voice*(q.max-q.min);
@@ -126,6 +126,7 @@ const ExpressionControl = (() => {
       }),
       timeline_clip:p.active_clip||null,playing:S.playing,expression_ids:p.expressions.map(e=>({id:e.id,name:e.name})),
       mcp_active:activeControl(),mcp_active_ids:LivePreview.mcpIds(),speech:!!parameter('ParamMouthOpenY'),
+      stream:typeof StreamHost!=='undefined'?StreamHost.capabilities():null,
       camera:!!Capture.active,microphone:PerformanceRig.micActive(),recording:recording(),
       browser_source:PerformanceRig.streaming(),scene_window:!!StageLight.hasOutput(),
       exports:formats(),scene,triggers:reacts()?Reactions.status():null,
@@ -324,8 +325,18 @@ const ExpressionControl = (() => {
   async function studio(p,args){
     const cmd=args.command;
     if(cmd==='capabilities')return capabilities();
-    if(cmd==='navigate')return navigate(args);
+    const host=typeof StreamHost==='undefined'?null:StreamHost;
+    if(cmd==='stream_event'&&host)return host.event(args.kind,args.name);
+    if(cmd==='speak'&&host)return PresenterVoice.line(args.text,args.audio);
+    if(cmd==='navigate'){
+      if(host?.away()||host&&!host.acceptRemote()&&(Capture.active||Capture.starting||PerformanceRig.micActive()||recording()||host.rehearsing()||StageLight.hasOutput()||PerformanceRig.streaming()))
+        throw Error('Во время живого захвата ведущий переключает вкладки сам.');
+      return navigate(args);
+    }
+    if(host&&!host.acceptRemote()&&(['reaction','pose','speech','play','lighting'].includes(cmd)||args.commit===true))
+      throw Error('Эфир под управлением человека или на паузе. Ведущий может выбрать «Нейросеть» в окне «Эфир».');
     if(cmd==='release'){
+      if(host?.ai())PresenterVoice.stop();
       resetLive();
       for(const id of LivePreview.mcpIds())LivePreview.setRemote(id,false);
     }else if(cmd==='reaction')return reaction(args);
@@ -437,6 +448,10 @@ const ExpressionControl = (() => {
     if (p?.id !== command.project_id || !S.editorReady) throw Error('В окне сменился проект. Повторите list_editors.');
     if (command.action === 'inspect') return inspect();
     const args = command.arguments;
+    if(typeof StreamHost!=='undefined'&&!StreamHost.acceptRemote()&&
+      (command.action==='preview'&&args.active||['create','update'].includes(command.action)||
+      command.action==='workshop'&&args.operation!=='studio'&&args.commit))
+      throw Error('Во время эфира управление остаётся у ведущего.');
     if(command.action==='workshop'){
       if(args.operation==='studio')return studio(p,args);
       if(args.operation==='parts')valid(!S.dirty&&!S.savePromise,'Перед анализом деталей дождитесь сохранения.');

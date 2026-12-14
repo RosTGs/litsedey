@@ -12,6 +12,9 @@ import unittest
 import zipfile
 
 from studio.storage import Store
+from studio.hand_audit import audit_hand
+from studio.model import layer_opacity
+from studio.rig import sample_track
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,3 +55,27 @@ class RainkeeperTests(unittest.TestCase):
             ['node', 'tests/rainkeeper.cjs'], cwd=ROOT, input=self.model,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout.decode())
+
+    def test_waving_hand_and_watch_in_starter(self):
+        project = json.loads(self.model)
+        if OVERRIDE and '13 · Ладонь и кулак' not in project.get('clips', {}):
+            self.skipTest('This alternative archive predates the hand demo')
+        name = '13 · Ладонь и кулак'
+        self.assertEqual(project['active_clip'], name)
+        report = audit_hand(project, name, 'ParamGripL', 'openL', 'closedL',
+                            'wristL', 'elbowL', 'watchAxis', None, None)
+        self.assertTrue(report['ok'], report)
+        self.assertEqual(report['track']['switches'], [1.7, 5.1])
+        layers = {l['id']: l for l in project['layers']}
+        clip = project['clips'][name]
+        self.assertEqual(clip['fps'], 30)
+        grip = next(q for q in project['parameters'] if q['id'] == 'ParamGripL')
+        self.assertEqual(grip['default'], 1)
+        self.assertEqual(next(e for e in project['expressions'] if e['key'] == 'KeyQ')['values']['ParamGripL'], 0)
+        for frame in range(241):
+            grip['value'] = sample_track(clip['tracks']['ParamGripL'], frame / 30, grip['default'])
+            closed = int(frame < 51 or frame >= 153)
+            self.assertEqual(grip['value'], closed, frame)
+            drawn = [layer_opacity(layers[k], project['parameters'])
+                     for k in ('closedL', 'openL', 'watchFace', 'watchClasp', 'strapL')]
+            self.assertEqual(drawn, [closed, 1-closed, closed, 1-closed, 1], frame)

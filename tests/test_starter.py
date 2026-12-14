@@ -17,7 +17,7 @@ import server
 from studio.model import mesh_layer, new_project
 
 
-TITLE = 'Ростислав · Посох дождя'
+TITLE = 'Ростислав · Посох дождя · Ладонь и кулак'
 ARCHIVE = 'examples/Rainkeeper.l2dstudio.zip'
 SOURCE = server.ROOT
 
@@ -145,8 +145,12 @@ class StarterTests(unittest.TestCase):
             [header] = self.app.store.list()
             self.assertEqual(header['name'], TITLE)
             p = self.app.store.load(header['id'])
-            self.assertTrue(p['layers'])
-            self.assertTrue(p['tracks'])
+            self.assertEqual(len(p['layers']), 247)
+            self.assertEqual(len(p['parameters']), 69)
+            self.assertEqual(len(p['clips']), 13)
+            self.assertEqual(p['active_clip'], '13 · Ладонь и кулак')
+            self.assertEqual(p['tracks'], p['clips'][p['active_clip']]['tracks'])
+            self.assertIn('ParamGripL', p['tracks'])
 
     def test_workshop_controls(self):
         subprocess.run(['node', 'tests/starter.cjs'], cwd=SOURCE, check=True)

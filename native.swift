@@ -210,7 +210,7 @@ final class StudioApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WK
     }
 
     @objc func about() {
-        let alert = NSAlert(); alert.messageText = "Лицедей · Мастерская персонажей 0.7.0"
+        let alert = NSAlert(); alert.messageText = "Лицедей · Мастерская персонажей 0.8.0"
         alert.informativeText = "Собственный редактор 2D-сеток, ключевых форм и анимаций. AI: fal и ComfyUI. Экспорт: PSD, PNG, motion3.json, exp3.json. Внешняя сборка из PSD доступна с PSD2Live. Локальный сервис продолжает генерацию после закрытия окна."
         alert.runModal()
     }

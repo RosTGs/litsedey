@@ -14,7 +14,9 @@ from mcp.client.stdio import stdio_client
 
 async def check(session):
     await session.initialize()
-    names = {t.name for t in (await session.list_tools()).tools}
+    tools = {t.name: t for t in (await session.list_tools()).tools}
+    names = set(tools)
+    assert tools['analyze_hand'].annotations.readOnlyHint is True
     assert {'editor_capabilities', 'play_live_clip', 'speak_motion', 'avatar_from_portrait'} <= names
     assert 'list_editors' in (await session.get_prompt('start_litsedey')).messages[0].content.text
     guide = await session.read_resource('litsedey://guide/mcp-ru')
@@ -35,6 +37,10 @@ async def check(session):
     s = await call('editor_capabilities')
     assert not s['clips'] and not s['dirty'] and s['tab'] == 'model'
     assert not (await call('analyze_rig'))['layers']
+    absent = await call('analyze_hand')
+    assert not absent['ok'] and 'missing_node:openL' in absent['issues']
+    assert absent['revision'] == s['revision'] and not (await call('editor_capabilities'))['dirty']
+    await call('analyze_hand', project_id='wrong', expect_error=True)
     await call('open_workspace',panel='wizard')
     assert (await call('editor_capabilities'))['welcome']
     await call('open_workspace',panel='model')
@@ -87,6 +93,12 @@ async def check(session):
     for panel in ['drawing','model','animation','capture','player','mimic','model']:
         state=await call('open_workspace',panel=panel)
         assert state['player']==(panel=='player')
+        if panel in ('capture','player'):
+            host=(await call('editor_capabilities'))['stream']
+            assert host['host']=='human' and not host['live_commands'] and not host['audio_enabled']
+            await call('set_live_pose', values={'ParamAngleX': 8},duration_ms=4500,expect_error=True)
+            await call('speak_on_air',text='Привет',expect_error=True)
+            assert (await call('stream_event',kind='donation',name='Анна'))['status']=='waiting'
     clip=dict(revision=old_revision,name='Тестовый жест',duration=1,tracks={'ParamAngleX':[[0,0],[.5,12],[1,0]]})
     await call('add_motion_clip', **{**clip,'tracks':{'ParamAngleX':[[0,0],[2,9]]}}, expect_error=True)
     assert not (await call('add_motion_clip', **clip))['committed']
